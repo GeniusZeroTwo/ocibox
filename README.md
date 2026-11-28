@@ -268,7 +268,9 @@ curl -sS -O https://raw.githubusercontent.com/GeniusZeroTwo/ocibox/main/update.s
 | `/sync` | 立即触发全账号状态、新分配 IP 与实例列表深度同步 |
 | `/help` | 查看详细操作指南 |
 
-> **安全提示**：Bot 仅响应部署时配置的管理员 Telegram 用户 ID；即使机器人加入群组，其他成员也无法执行运维指令。
+> **私聊限制**：仅在与已配置管理员的私聊中处理指令和按钮；群组里的旧按钮也不能执行操作。
+>
+> **机器人重装**：要从私聊重装，请先在外部 `application.yml` 的 `app` 节点设置 `telegram-reinstall-public-key` 为你持有对应私钥的单行 OpenSSH **公钥**，然后重启服务。机器人只配置该公钥，不生成或发送 root 密码。未配置公钥或需要使用密码时，请改用网页面板。若曾在群里执行过重装，请轮换当时的实例密码。
 
 ---
 

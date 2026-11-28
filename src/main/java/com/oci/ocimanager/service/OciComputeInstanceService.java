@@ -1134,24 +1134,19 @@ public class OciComputeInstanceService {
     /**
      * Web 与 Telegram 共用的系统重装后台跟进与旧引导卷自动回收任务。
      */
-    public void startReinstallMonitor(String ocid, String account, String instanceName, String rootPwd, String oldBootVolumeId, boolean sendInitialNotice) {
-        String safePwd = (rootPwd != null) ? rootPwd.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") : "";
+    public void startReinstallMonitor(String ocid, String account, String instanceName, String oldBootVolumeId, boolean sendInitialNotice) {
         String safeInstance = (instanceName != null) ? instanceName.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") : "";
         String safeAcc = (account != null) ? account.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") : "";
 
         if (sendInitialNotice && notificationService != null) {
-            String pwdInfo = (rootPwd != null && !rootPwd.isEmpty())
-                    ? "🔑 临时密码: <tg-spoiler><code>" + safePwd + "</code></tg-spoiler>"
-                    : "🔑 登录方式: SSH 密钥";
             notificationService.send("系统重装任务开始",
-                    "⏳ <b>系统重装任务开始</b>\n\n实例: <code>" + safeInstance + "</code>\n账号: <code>" + safeAcc + "</code>\n" + pwdInfo + "\n\n正在替换引导卷，将在后台自动跟进开机状态...",
+                    "⏳ <b>系统重装任务开始</b>\n\n实例: <code>" + safeInstance + "</code>\n账号: <code>" + safeAcc + "</code>\n\n正在替换引导卷，将在后台自动跟进开机状态...",
                     "INFO", "INSTANCE");
         }
-        scheduleReinstallMonitorTask(ocid, account, instanceName, rootPwd, oldBootVolumeId, 0);
+        scheduleReinstallMonitorTask(ocid, account, instanceName, oldBootVolumeId, 0);
     }
 
-    private void scheduleReinstallMonitorTask(String ocid, String account, String instanceName, String rootPwd, String oldBootVolumeId, int attempt) {
-        String safePwd = (rootPwd != null) ? rootPwd.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") : "";
+    private void scheduleReinstallMonitorTask(String ocid, String account, String instanceName, String oldBootVolumeId, int attempt) {
         String safeInstance = (instanceName != null) ? instanceName.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") : "";
 
         if (attempt >= 40) {
@@ -1174,10 +1169,6 @@ public class OciComputeInstanceService {
                     }
                     String safeIp = newIp.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 
-                    String successPwdInfo = (rootPwd != null && !rootPwd.isEmpty())
-                            ? "🔑 Root 密码: <tg-spoiler><code>" + safePwd + "</code></tg-spoiler>"
-                            : "🔑 登录方式: SSH 密钥";
-
                     String volumeCleanupInfo = "";
                     if (oldBootVolumeId != null && !oldBootVolumeId.isEmpty()) {
                         boolean deleted = bootVolumeService.deleteBootVolume(oldBootVolumeId, account);
@@ -1194,14 +1185,14 @@ public class OciComputeInstanceService {
 
                     if (notificationService != null) {
                         notificationService.send("系统重装成功",
-                                "💿 ✅ <b>系统重装成功</b>\n\n实例: <code>" + safeInstance + "</code>\n🌐 公网 IP: <code>" + safeIp + "</code>\n状态: 引导卷替换完成，<b>已成功开机运行！</b>\n" + successPwdInfo + "\n系统已更新。" + volumeCleanupInfo,
+                                "💿 ✅ <b>系统重装成功</b>\n\n实例: <code>" + safeInstance + "</code>\n🌐 公网 IP: <code>" + safeIp + "</code>\n状态: 引导卷替换完成，<b>已成功开机运行！</b>\n系统已更新。" + volumeCleanupInfo,
                                 "SUCCESS", "INSTANCE");
                     }
                 } else {
                     if ("STOPPED".equalsIgnoreCase(state)) {
                         instanceAction(ocid, "START", account);
                     }
-                    scheduleReinstallMonitorTask(ocid, account, instanceName, rootPwd, oldBootVolumeId, attempt + 1);
+                    scheduleReinstallMonitorTask(ocid, account, instanceName, oldBootVolumeId, attempt + 1);
                 }
             } catch (Exception e) {
                 System.err.println("系统重装监控异常: " + e.getMessage());

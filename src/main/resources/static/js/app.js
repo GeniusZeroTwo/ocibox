@@ -769,12 +769,12 @@ const app = createApp({
         function enableIpv6(ocid, name) {
             openConfirmModal(
                 "开启 IPv6",
-                `确实要为实例 <strong>[${esc(name)}]</strong> 一键分配 IPv6 地址吗？<br><br>系统将自动检查并配置 VCN / 子网 IPv6 块、路由表出海网关及防火墙安全规则，并向该机器分配公网 IPv6 地址。过程可能耗时数秒至十几秒，请稍候。`,
+                `要为实例 <strong>[${esc(name)}]</strong> 分配 IPv6 地址吗？若网卡已有可用地址，将直接复用；否则，系统会在需要时为 VCN 和子网添加 IPv6 前缀，再为网卡分配地址。<br><br>此操作不会更改路由表或安全规则，也不保证公网可达。如需公网访问，请另行检查 IPv6 路由，并仅放行所需流量。`,
                 "确认开启",
                 false,
                 async () => {
                     enablingIpv6Ocids.value[ocid] = true;
-                    showMessage(sysMsg, `⏳ 正在后台为【${name}】开启 IPv6 并配置网络规则，请稍候...`, true);
+                    showMessage(sysMsg, `⏳ 正在为【${name}】检查并分配 IPv6 地址，请稍候...`, true);
                     try {
                         const data = await apiCall('instance-enable-ipv6', { ocid: ocid }, sysMsg);
                         if (data && data.success) {

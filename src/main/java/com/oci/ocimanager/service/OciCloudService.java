@@ -312,12 +312,8 @@ public class OciCloudService {
         return computeService.reinstallInstance(ocid, accountName, instanceName, osName, osVersion, customImageOcid, sshKey, rootPwd);
     }
 
-    public void startReinstallMonitor(String ocid, String accountName, String instanceName, String rootPwd, String oldBootVolumeId) {
-        computeService.startReinstallMonitor(ocid, accountName, instanceName, rootPwd, oldBootVolumeId, true);
-    }
-
-    public void startReinstallMonitor(String ocid, String accountName, String instanceName, String rootPwd, String oldBootVolumeId, boolean sendInitialNotice) {
-        computeService.startReinstallMonitor(ocid, accountName, instanceName, rootPwd, oldBootVolumeId, sendInitialNotice);
+    public void startReinstallMonitor(String ocid, String accountName, String instanceName, String oldBootVolumeId, boolean sendInitialNotice) {
+        computeService.startReinstallMonitor(ocid, accountName, instanceName, oldBootVolumeId, sendInitialNotice);
     }
 
     public String getInstanceStatus(String ocid, String accountName) {

@@ -387,7 +387,7 @@ public class AdminInstanceController {
             // 🔒 已移除重装前静默跨全区域销毁未挂载引导卷的危险行为，避免误删同账号用户手动分离保留的数据盘！
             // 若遇 200GB 免费配额触顶，由 reinstallInstance 内部配额避让流程仅针对当前实例自身旧盘安全处理。
             ociCloudService.reinstallInstance(ocid, account, instanceName, osName, osVersion, customImageOcid, safeSsh, safeRootPwd);
-            ociCloudService.startReinstallMonitor(ocid, account, defaultInstanceName, safeRootPwd, oldBootVolumeId);
+            ociCloudService.startReinstallMonitor(ocid, account, defaultInstanceName, oldBootVolumeId, true);
             
             return Map.of("success", true, "generatedPwd", (hasPwd ? safeRootPwd : "（通过 SSH 密钥登录）"));
         } catch (IllegalArgumentException | IllegalStateException vex) {

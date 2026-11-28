@@ -18,6 +18,8 @@ import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
+import org.telegram.telegrambots.meta.api.objects.User;
+import org.telegram.telegrambots.meta.api.objects.chat.Chat;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
@@ -26,7 +28,6 @@ import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -52,6 +53,9 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
 
     @Value("${app.admin-id:}")
     private String adminId;
+
+    @Value("${app.telegram-reinstall-public-key:}")
+    private String reinstallPublicKey;
 
     private static final String TOTAL_SYSTEM_IP_CHANGES_KEY = "TOTAL_SYSTEM_IP_CHANGES";
     private final java.util.concurrent.atomic.AtomicBoolean isTgSyncing = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -131,19 +135,10 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
         return rawName.trim();
     }
 
-    public static String generateRandomPassword(int length) {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_=+";
-        SecureRandom random = new SecureRandom();
-        StringBuilder sb = new StringBuilder(length);
-        for (int i = 0; i < length; i++) {
-            sb.append(chars.charAt(random.nextInt(chars.length())));
-        }
-        return sb.toString();
-    }
-
-    private boolean isAuthorizedAdmin(org.telegram.telegrambots.meta.api.objects.User user) {
-        if (user == null || user.getId() == null || adminId == null || adminId.isBlank()) return false;
-        return adminId.trim().equals(String.valueOf(user.getId()).trim());
+    private boolean isAdminPrivateChat(Chat chat, User sender) {
+        return chat != null && "private".equals(chat.getType())
+                && sender != null && sender.getId() != null && sender.getId().equals(chat.getId())
+                && adminId != null && adminId.trim().equals(sender.getId().toString());
     }
 
     @Override
@@ -162,32 +157,29 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
         }
         botWorker.submit(() -> {
             try {
-                if (update.hasMessage() && update.getMessage().hasText()) {
-                    boolean isPrivateChat = update.getMessage().getChat() != null
-                            && "private".equalsIgnoreCase(update.getMessage().getChat().getType());
-                    handleTextMessage(update.getMessage().getChatId(), update.getMessage().getFrom(), update.getMessage().getText().trim(), isPrivateChat);
-                } else if (update.hasCallbackQuery()) {
-                    handleCallbackQuery(update.getCallbackQuery());
-                }
+                handleUpdate(update);
             } catch (Exception e) {
                 System.err.println("❌ 处理 Telegram 更新异常: " + e.getMessage());
             }
         });
     }
 
-    private void handleTextMessage(long chatId, org.telegram.telegrambots.meta.api.objects.User sender, String text, boolean isPrivateChat) {
-        if (!isAuthorizedAdmin(sender)) {
-            if (!isPrivateChat) {
-                // 群组/超级群/频道内非管理员发言一律静默忽略，防止刷屏与消耗发送配额
-                return;
+    void handleUpdate(Update update) {
+        if (update.hasMessage() && update.getMessage().hasText()) {
+            var message = update.getMessage();
+            if (isAdminPrivateChat(message.getChat(), message.getFrom())) {
+                handleTextMessage(message.getChatId(), message.getText().trim());
             }
-            String cdKey = "oci:tg_unauth_cd:" + chatId;
-            if (Boolean.FALSE.equals(redisTemplate.hasKey(cdKey))) {
-                redisTemplate.opsForValue().set(cdKey, "1", 5, TimeUnit.MINUTES);
-                sendText(chatId, "🔒 抱歉，当前机器人为个人私有管理面板专属服务，未对公开放。");
+        } else if (update.hasCallbackQuery()) {
+            var callback = update.getCallbackQuery();
+            if (callback.getMessage() != null && callback.getData() != null
+                    && isAdminPrivateChat(callback.getMessage().getChat(), callback.getFrom())) {
+                handleCallbackQuery(callback);
             }
-            return;
         }
+    }
+
+    private void handleTextMessage(long chatId, String text) {
 
         if ("/start".equals(text) || "/menu".equals(text)) {
             renderStartView(chatId, null);
@@ -394,8 +386,9 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
         String data = cb.getData();
         String queryId = cb.getId();
 
-        if (!isAuthorizedAdmin(cb.getFrom())) {
-            answerCallback(queryId, "🔒 仅管理员有权操作", true);
+        if ((data.startsWith("reinst_") || data.startsWith("sel_img_") || data.startsWith("do_reinst_"))
+                && !OciComputeInstanceService.isValidSshPublicKey(reinstallPublicKey)) {
+            answerCallback(queryId, "未配置有效的重装 SSH 公钥，请使用网页面板重装。", true);
             return;
         }
 
@@ -630,7 +623,7 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
         String msg = "⚠️ <b>【高危操作：系统重装最终确认】</b>\n\n"
                 + "🐧 <b>选定镜像</b>: <code>" + escapeHtml(imgName) + "</code>\n"
                 + "⚡ <b>注意</b>: 系统盘将完全重置，执行后不可逆！\n\n"
-                + "确认要立即开始重装吗？";
+                + "重装后仅能使用预配置的 SSH 公钥登录，请确认您持有对应私钥。确认要立即开始重装吗？";
 
         List<InlineKeyboardRow> rows = new ArrayList<>();
         InlineKeyboardRow r = new InlineKeyboardRow();
@@ -665,7 +658,6 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
                 Map<String, String> info = instances.get(ocid);
                 String accName = info != null ? info.get("account") : null;
                 String cleanName = cleanInstanceDisplayName(info != null ? info.get("name") : ocid, accName);
-                String randomPwd = generateRandomPassword(32);
                 String[] osParts = imgVal.split("\\|", 2);
                 String osName = osParts[0];
                 String osVersion = osParts.length > 1 ? osParts[1] : "";
@@ -684,15 +676,15 @@ public class TelegramBotService implements LongPollingUpdateConsumer {
                 } catch (Exception ignored) {}
 
                 // 传 null 作为 instanceName，保留云端原 displayName，杜绝叠加 "[账号名] " 前缀污染
-                boolean ok = ociCloudService.reinstallInstance(ocid, accName, null, osName, osVersion, null, null, randomPwd);
+                boolean ok = ociCloudService.reinstallInstance(ocid, accName, null, osName, osVersion, null, reinstallPublicKey.trim(), null);
                 if (ok) {
                     String success = "✅ <b>【系统重装任务已成功派发】</b>\n\n"
                             + "🖥️ <b>目标实例</b>: <code>" + escapeHtml(cleanName) + "</code>\n"
                             + "🐧 <b>安装镜像</b>: <code>" + escapeHtml(imgName) + "</code>\n"
-                            + "🔑 <b>初始 root 密码</b>: <tg-spoiler><code>" + escapeHtml(randomPwd) + "</code></tg-spoiler>\n\n"
+                            + "🔑 登录方式：预配置的 SSH 公钥。\n\n"
                             + "引导卷正在后台拉起开机，系统将在开机完成后自动回收旧引导卷并推送通知。";
                     sendHtmlText(chatId, success);
-                    ociCloudService.startReinstallMonitor(ocid, accName, cleanName, randomPwd, oldBootVolumeId, false);
+                    ociCloudService.startReinstallMonitor(ocid, accName, cleanName, oldBootVolumeId, false);
                 } else {
                     sendHtmlText(chatId, "❌ 系统重装失败，请在网页后台查看详细错误日志。");
                 }
